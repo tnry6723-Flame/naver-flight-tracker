@@ -1,10 +1,5 @@
-# 개인 설정 및 수집된 DB 파일 제외
-*.db
-*.sqlite3
-
-# 파이썬 캐시 및 빌드 파일 제외
-__pycache__/
-*.py[cod]
+﻿*.db
 build/
 dist/
 *.spec
+__pycache__/

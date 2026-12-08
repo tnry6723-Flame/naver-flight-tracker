@@ -11,8 +11,16 @@ import requests
 from datetime import datetime, timedelta
 from playwright.sync_api import sync_playwright
 from playwright_stealth import Stealth
+import os
+import sys
+from PIL import Image, ImageDraw
 
-DB_FILE = "flight_tracker.db"
+if getattr(sys, 'frozen', False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DB_FILE = os.path.join(BASE_DIR, "flight_tracker.db")
 
 # (도시명, 공항코드, 공항설명, 검색키워드/국가)
 ALL_AIRPORTS = [
@@ -157,6 +165,7 @@ class FlightTrackerApp:
     def __init__(self, root):
         self.root = root
         self.root.title("✈️ 스마트 항공권 특가 시세 분석기 v5.3")
+        self.apply_custom_icon()
         self.root.geometry("1060x920")
         self.root.configure(bg=BG_PAGE)
         self.root.resizable(True, True)
@@ -179,6 +188,83 @@ class FlightTrackerApp:
         self.update_date_card()
         self.on_trip_type_change()
         self.refresh_summary_table()
+
+    # ==========================================
+    # 1. 스타일 및 DB 초기화
+    # ==========================================
+        self.on_trip_type_change()
+        self.refresh_summary_table()
+
+    # ▼▼▼ 여기(`def setup_styles` 바로 위)에 ③번 코드를 통째로 붙여넣으세요 ▼▼▼
+    def apply_custom_icon(self):
+        """세련된 항공권 특가 감시 전용 멀티 해상도 .ico 생성 및 창/작업표시줄 적용"""
+        icon_path = os.path.join(BASE_DIR, "flight_tracker.ico")
+        try:
+            if not os.path.exists(icon_path):
+                size = 256
+                img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                draw = ImageDraw.Draw(img)
+
+                # 1. 세련된 둥근 사각형(Squircle) 배경 (딥 코발트 블루)
+                draw.rounded_rectangle(
+                    [(12, 12), (size - 12, size - 12)],
+                    radius=56,
+                    fill="#165DFF"
+                )
+
+                # 2. 상단 은은한 하이라이트 레이어
+                draw.rounded_rectangle(
+                    [(16, 16), (size - 16, size // 2 + 20)],
+                    radius=52,
+                    fill="#266EFF"
+                )
+
+                # 3. 특가 레이더 스캔 링 (반투명 화이트 원형 궤도)
+                draw.ellipse(
+                    [(44, 44), (size - 44, size - 44)],
+                    outline=(255, 255, 255, 75),
+                    width=5
+                )
+
+                # 4. 우상단으로 상승하는 모던 항공기/비행 궤적 심볼 (화이트)
+                plane_poly = [
+                    (192, 64),   # 기수(코)
+                    (62, 118),   # 좌측 날개 끝
+                    (112, 138),  # 동체 좌측 허리
+                    (104, 184),  # 꼬리 날개 하단
+                    (134, 152),  # 동체 하단
+                    (168, 178),  # 우측 날개 끝
+                ]
+                draw.polygon(plane_poly, fill="#FFFFFF")
+
+                # 동체 명암 디테일
+                wing_shadow = [
+                    (192, 64),
+                    (112, 138),
+                    (104, 184),
+                    (134, 152),
+                ]
+                draw.polygon(wing_shadow, fill="#DCE8FF")
+
+                # 5. 우측 상단 특가 알림 포인트 뱃지 (에메랄드 민트)
+                draw.ellipse(
+                    [(182, 42), (214, 74)],
+                    fill="#00D66B",
+                    outline="#FFFFFF",
+                    width=4
+                )
+
+                # Windows용 멀티 해상도 .ico 저장
+                img.save(
+                    icon_path,
+                    format="ICO",
+                    sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+                )
+
+            self.root.iconbitmap(icon_path)
+        except Exception:
+            pass
+    # ▲▲▲ 여기까지 붙여넣기 ▲▲▲
 
     # ==========================================
     # 1. 스타일 및 DB 초기화
@@ -206,6 +292,18 @@ class FlightTrackerApp:
             font=("맑은 고딕", 9, "bold")
         )
         style.map("Custom.Treeview", background=[("selected", NAVER_LIGHT_BLUE)], foreground=[("selected", NAVER_BLUE)])
+    
+    def center_modal(self, modal, width, height):
+        """팝업 창을 메인 프로그램 창 정중앙에 배치"""
+        self.root.update_idletasks()
+        parent_x = self.root.winfo_x()
+        parent_y = self.root.winfo_y()
+        parent_w = self.root.winfo_width()
+        parent_h = self.root.winfo_height()
+
+        x = max(0, parent_x + (parent_w - width) // 2)
+        y = max(0, parent_y + (parent_h - height) // 2)
+        modal.geometry(f"{width}x{height}+{x}+{y}")
 
     def init_db(self):
         conn = sqlite3.connect(DB_FILE)
@@ -604,7 +702,7 @@ class FlightTrackerApp:
     def open_city_picker(self, target):
         modal = tk.Toplevel(self.root)
         modal.title("출발 도시/공항 선택" if target == "origin" else "도착 도시/공항 선택")
-        modal.geometry("480x540")
+        self.center_modal(modal, 480, 540)
         modal.configure(bg=BG_CARD)
         modal.transient(self.root)
         modal.grab_set()
@@ -726,7 +824,7 @@ class FlightTrackerApp:
     def open_calendar_picker(self, target_callback=None, init_start=None, init_end=None):
         modal = tk.Toplevel(self.root)
         modal.title("기간 선택")
-        modal.geometry("430x480")
+        self.center_modal(modal, 430, 480)
         modal.configure(bg=BG_CARD)
         modal.transient(self.root)
         modal.grab_set()
@@ -898,7 +996,7 @@ class FlightTrackerApp:
     def open_preset_modal(self):
         modal = tk.Toplevel(self.root)
         modal.title("시즌 프리셋 날짜 설정")
-        modal.geometry("460x280")
+        self.center_modal(modal, 460, 280)
         modal.configure(bg=BG_CARD)
         modal.transient(self.root)
         modal.grab_set()
@@ -977,7 +1075,7 @@ class FlightTrackerApp:
     def open_webhook_modal(self):
         modal = tk.Toplevel(self.root)
         modal.title("디스코드 웹훅 알림 연동")
-        modal.geometry("500x200")
+        self.center_modal(modal, 500, 200)
         modal.configure(bg=BG_CARD)
         modal.transient(self.root)
         modal.grab_set()
@@ -1530,22 +1628,26 @@ class FlightTrackerApp:
         reasons = []
         sched_label = "편도" if task["trip_type"] == "OW" else f"{task['nights']}박 {task['nights']+1}일"
 
+        # 1. 희망 목표가 이하 도달
         if current_price <= task["target_price"]:
             reasons.append(f"🎯 희망 목표가({task['target_price']:,}원) 이하 도달!")
 
+        # 2. 직전 동일 날짜 조회가 대비 급락
         if last_same_date_row:
             prev_price = last_same_date_row[0]
             if current_price <= prev_price * (1 - task["drop_rate"]):
                 sudden_pct = ((prev_price - current_price) / prev_price) * 100
                 reasons.append(f"⚡ 직전 조회가({prev_price:,}원) 대비 **-{sudden_pct:.1f}% 급락 특가!**")
 
-        if len(past_prices) >= 3:
+        # 3. 역대 최저가 갱신 (초기 스캔 도배 방지: 최소 15회 누적 & 기존 최저가 대비 15,000원 이상 하락 시에만)
+        if len(past_prices) >= 15:
             all_time_low = min(past_prices)
-            if current_price < all_time_low:
+            if current_price <= all_time_low - 15000:
                 diff = all_time_low - current_price
-                reasons.append(f"🏆 {sched_label} 역대 최저가 갱신! (기존 최저 대비 -{diff:,}원)")
+                reasons.append(f"🏆 {sched_label} 역대 최저가 대폭 갱신! (기존 최저 대비 -{diff:,}원)")
 
-        if len(past_prices) >= 5:
+        # 4. 평소 시세(중앙값) 대비 급락 (최소 10회 이상 시세 데이터 확보 후 판별)
+        if len(past_prices) >= 10:
             median_price = statistics.median(past_prices)
             if current_price <= median_price * (1 - task["drop_rate"]):
                 drop_pct = ((median_price - current_price) / median_price) * 100
@@ -1564,7 +1666,8 @@ class FlightTrackerApp:
             else:
                 last_p, last_t = alert_row
                 last_dt = datetime.strptime(last_t, "%Y-%m-%d %H:%M:%S")
-                if current_price < last_p or (datetime.now() - last_dt).total_seconds() >= 21600:
+                # 이전 알림가보다 10,000원 이상 더 싸졌거나, 24시간(86400초)이 지났을 때만 재알림
+                if current_price <= last_p - 10000 or (datetime.now() - last_dt).total_seconds() >= 86400:
                     should_send = True
 
             if should_send:
